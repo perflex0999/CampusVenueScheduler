@@ -3,6 +3,7 @@ from datetime import timedelta
 from secrets import token_urlsafe
 
 from flask import Flask, render_template
+from werkzeug.exceptions import HTTPException
 
 from app.api import api
 from app.config import DATABASE
@@ -39,6 +40,10 @@ def create_app(database=DATABASE):
     @app.errorhandler(ApiError)
     def api_error(error):
         return {"message": str(error), "field": error.field}, error.status
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        return {"message": error.description, "field": None}, error.code
 
     @app.errorhandler(Exception)
     def handle_unexpected(error):

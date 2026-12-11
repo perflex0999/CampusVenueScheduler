@@ -102,7 +102,7 @@ def booking_input(data: dict[str, Any], *, draft: bool = False) -> dict[str, Any
     return {
         "title": text(data, "title", "活动名称"),
         "type": activity,
-        "people": (None if draft and data.get("people") in (None, "", 0)
+        "people": (None if draft and data.get("people") in (None, "")
                    else integer(data.get("people"), "预期参加人数", minimum=1, field="people")),
         "description": text(data, "description", "活动方案", required=not draft, limit=4000),
         "venue": text(data, "venue", "预约场地", limit=32),

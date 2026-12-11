@@ -97,8 +97,12 @@ def start_session(uid: int, version: str) -> None:
 
 
 def update_profile(db: sqlite3.Connection, user: sqlite3.Row, data: dict[str, Any]) -> None:
-    phone = text(data, "phone", "联系电话", required=False, limit=20)
-    email = text(data, "email", "电子邮箱", required=False, limit=64)
+    # PATCH semantics: an omitted field keeps its current value; an explicitly
+    # supplied empty string still clears that optional field.
+    phone = (text(data, "phone", "联系电话", required=False, limit=20)
+             if "phone" in data else user["phone"])
+    email = (text(data, "email", "电子邮箱", required=False, limit=64)
+             if "email" in data else user["email"])
     if email and (email.count("@") != 1 or any(char.isspace() for char in email) or not all(email.split("@"))):
         raise ApiError("请填写有效的电子邮箱。", field="email")
     with transaction(db):

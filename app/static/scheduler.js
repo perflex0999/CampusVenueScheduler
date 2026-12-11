@@ -309,7 +309,7 @@ function venuePage() {
       <input id="venue-query" type="search" placeholder="场地名称或编号" aria-label="场地名称或编号">
       <select id="building" aria-label="楼宇">${options([["", "全部楼宇"], ...optionList([...new Set(data.venues.map(venue => venue.building))])], "")}</select>
       <select id="venue-type" aria-label="场地类型">${options([["", "全部类型"], ...optionList([...new Set(data.venues.map(venue => venue.type))])], "")}</select>
-      <label>容量 <select id="capacity" aria-label="容量"><option value="">不限</option><option value="0,50">50 人及以下</option><option value="51,100">51–100 人</option><option value="101,9999">101 人及以上</option></select></label>
+      <label>容量 <select id="capacity" aria-label="容量"><option value="">不限</option><option value="0,50">50 人及以下</option><option value="51,100">51–100 人</option><option value="101,">101 人及以上</option></select></label>
       <select id="venue-status" aria-label="开放状态"><option value="">全部状态</option><option value="open">正常开放</option><option value="closed">维护检修中</option></select>
       </div><div id="venue-results">${venueResults(data.venues, 1)}</div>`)}</section>`;
 }
@@ -334,7 +334,9 @@ function filterVenues(page = 1) {
   const query = byId("venue-query").value.trim().toLowerCase();
   const building = byId("building").value;
   const type = byId("venue-type").value;
-  const [min, max] = (byId("capacity").value || "0,9999").split(",").map(Number);
+  const [minText, maxText] = (byId("capacity").value || "0,").split(",");
+  const min = Number(minText);
+  const max = maxText === "" ? Infinity : Number(maxText);
   const statusFilter = byId("venue-status").value;
   const results = data.venues.filter(venue =>
     `${venue.name} ${venue.id}`.toLowerCase().includes(query) &&
@@ -527,7 +529,7 @@ function editVenue(venue = {}) {
 
 function dialogSubmit(label) {
   return `<p class="error" role="alert"></p><div class="actions form-actions">
-    ${button("取消", "close")}<button class="button primary">${label}</button></div>`;
+    ${button("取消", "close")}<button type="submit" class="button primary">${label}</button></div>`;
 }
 
 function reschedule(item) {

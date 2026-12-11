@@ -6,7 +6,7 @@
 - 认证：登录后由服务端 session cookie 维持；未登录返回 `401`，权限不足返回 `403`
 - 请求体：所有 `POST` / `PATCH` / `DELETE` 请求**必须**携带 JSON body（即使无参数也需传 `{}`）
 - 响应：`Content-Type: application/json`，且 `Cache-Control: no-store`
-- 错误格式：`{"message": "...", "field": "..."}`（`field` 仅在字段校验失败时出现）
+- 错误格式：`{"message": "...", "field": "..."}`；`field` 始终存在，非字段级错误时为 `null`。HTTP 404/405 等路由错误保留原状态码。
 - 时间：日期 `YYYY-MM-DD`，时间 `HH:MM`（30 分钟粒度）；预约时长 0.5–8 小时
 
 ## 认证与账号
@@ -64,5 +64,5 @@
 ## 角色与状态
 
 - 角色 `Role`：`student` / `advisor` / `manager` / `admin`
-- 预约状态 `Status`：`DRAFT → PENDING_ADVISOR → PENDING_VENUE → APPROVED`；终态 `REJECTED` / `CANCELLED` / `FINISHED`
+- 预约状态 `Status`：`DRAFT → PENDING_ADVISOR → PENDING_VENUE → APPROVED`；`REJECTED` 可编辑后重新提交，`CANCELLED` / `FINISHED` 为终态。
 - 审批路由：指导教师审批 `PENDING_ADVISOR`（仅本学院），场地管理员审批 `PENDING_VENUE`

@@ -59,6 +59,32 @@ def validate_items(db: sqlite3.Connection, requested: dict[str, int], interval: 
     return validated
 
 
+def _max_approved_occupation(db: sqlite3.Connection, equipment_id: int) -> int:
+    """Return the maximum simultaneous quantity in future approved bookings."""
+    rows = db.execute(
+        """SELECT r.reserve_date, r.start_time, r.end_time, re.quantity
+           FROM reservations r
+           JOIN reservation_equipments re ON re.reservation_id = r.id
+           WHERE re.equipment_id = ? AND r.status = ?
+             AND r.reserve_date || ' ' || r.end_time || ':00' > ?""",
+        (equipment_id, Status.APPROVED, timestamp()),
+    )
+    events: list[tuple[str, int]] = []
+    for row in rows:
+        start = f"{row['reserve_date']} {row['start_time']}"
+        end = f"{row['reserve_date']} {row['end_time']}"
+        quantity = row["quantity"]
+        events.extend(((start, quantity), (end, -quantity)))
+
+    current = maximum = 0
+    # At the same timestamp an ending interval is processed before a starting
+    # interval, matching the system's half-open [start, end) rule.
+    for _at, change in sorted(events, key=lambda event: (event[0], event[1] > 0)):
+        current += change
+        maximum = max(maximum, current)
+    return maximum
+
+
 def save_equipment(db: sqlite3.Connection, operator: sqlite3.Row, data: dict[str, Any], code: str | None = None) -> None:
     values = (
         text(data, "name", "物资名称", limit=64), integer(data.get("total"), "总库存", field="total"),
@@ -75,6 +101,17 @@ def save_equipment(db: sqlite3.Connection, operator: sqlite3.Row, data: dict[str
                 (code, *values),
             )
         else:
+            current = db.execute(
+                "SELECT id FROM equipments WHERE equipment_code = ?", (code,)
+            ).fetchone()
+            if current is None:
+                raise ApiError("物资不存在。", 404)
+            occupied = _max_approved_occupation(db, current["id"])
+            if values[1] < occupied:
+                raise ApiError(
+                    f"总库存不能低于未来已批准预约的最大同时借用量（{occupied}）。",
+                    409, field="total",
+                )
             updated = db.execute(
                 """UPDATE equipments SET name = ?, total_qty = ?, max_per_booking = ?, unit = ?, is_active = ?
                    WHERE equipment_code = ?""",
