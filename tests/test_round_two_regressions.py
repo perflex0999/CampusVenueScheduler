@@ -79,3 +79,27 @@ def test_method_not_allowed_keeps_allow_header_and_error_format(client):
     assert response.status_code == 405
     assert "POST" in response.headers["Allow"]
     assert response.get_json()["field"] is None
+
+
+@pytest.mark.parametrize(("route", "status"), [
+    ("/api/not-an-endpoint", 404), ("/api/auth/login", 405), ("/api/workspace", 401),
+])
+def test_api_errors_have_consistent_cache_and_json_contract(client, route, status):
+    response = client.get(route)
+    assert response.status_code == status
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.get_json()["field"] is None
+
+
+@pytest.mark.parametrize(("changes", "field"), [({"capacity": 9}, "capacity"), ({"open": "10:30"}, "open")])
+def test_venue_edit_blocks_capacity_or_hours_conflict(manager, db, editable_venue, insert_reservation, future_day,
+                                                       changes, field):
+    venue_id = db.execute("SELECT id FROM venues WHERE venue_code = 'ROUND-2'").fetchone()[0]
+    insert_reservation("VENUE-CONFLICT", venue_id=venue_id, day=future_day)
+    response = manager.patch("/api/venues/ROUND-2", json={**editable_venue, **changes})
+    assert response.status_code == 409
+    assert response.get_json()["field"] == field
+    venue = manager.get("/api/venues/ROUND-2").get_json()
+    assert (venue["capacity"], venue["open"]) == (50, "08:00")
+    exact_fit = {**editable_venue, "capacity": 10, "open": "10:00", "close": "12:00"}
+    assert manager.patch("/api/venues/ROUND-2", json=exact_fit).status_code == 200

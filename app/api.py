@@ -26,12 +26,6 @@ def require_json():
         g.payload = payload
 
 
-@api.after_request
-def disable_cache(response):
-    response.headers["Cache-Control"] = "no-store"
-    return response
-
-
 @api.post("/auth/login")
 def login():
     return auth.login(get_db(), g.payload)

@@ -1,6 +1,6 @@
 import pytest
 
-from app.schemas import ApiError, date_value, integer, period, text, time_value
+from app.schemas import ApiError, booking_input, date_value, integer, period, text, time_value
 
 
 def test_text_strips_and_returns_value():
@@ -61,3 +61,13 @@ def test_period_booking_rejects_too_long():
 def test_period_non_booking_requires_end_after_start():
     with pytest.raises(ApiError):
         period({"date": "2099-01-01", "start": "16:00", "end": "15:00"})
+
+
+@pytest.mark.parametrize("people", [False, 0.0])
+def test_draft_rejects_non_integer_zero_like_values(people):
+    payload = {"title": "回归草稿", "type": "学术讲座", "venue": "ZJ-101", "people": people,
+               "date": "2099-01-01", "start": "08:00", "end": "09:00"}
+    with pytest.raises(ApiError) as error:
+        booking_input(payload, draft=True)
+    assert error.value.field == "people"
+    assert booking_input({**payload, "people": None}, draft=True)["people"] is None

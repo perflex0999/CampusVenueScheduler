@@ -65,6 +65,8 @@ python -m pip install -r requirements.txt
 python -m scripts.init_db
 ```
 
+此命令会重置演示数据库，已有业务数据请先备份。仅启动服务无需重置现有数据库。
+
 执行后将在 `var/` 目录生成 `campus_scheduler.sqlite3`，并写入 5 个预设账号、12 处场地、8 类物资与 18 条示例预约。
 
 ### 4.3 启动本地服务

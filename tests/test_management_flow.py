@@ -82,6 +82,10 @@ def test_reject_flow(student, advisor, future_day):
     response = advisor.post(f"/api/approvals/{reservation_id}/audit", json={"decision": "REJECTED", "comment": "方案不完整，请补充。"})
     assert response.status_code == 200
     assert response.get_json()["status"] == "REJECTED"
+    resubmitted = student.patch(f"/api/reservations/{reservation_id}", json=_booking_payload(future_day))
+    assert resubmitted.status_code == 200
+    assert resubmitted.get_json()["status"] == "PENDING_ADVISOR"
+    assert resubmitted.get_json()["rejectReason"] is None
 
 
 def test_reschedule(student, advisor, manager, future_day):

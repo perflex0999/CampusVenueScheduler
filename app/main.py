@@ -2,7 +2,7 @@ from contextlib import closing
 from datetime import timedelta
 from secrets import token_urlsafe
 
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from app.api import api
@@ -32,6 +32,13 @@ def create_app(database=DATABASE):
 
     app.teardown_appcontext(close_db)
     app.register_blueprint(api)
+
+    @app.after_request
+    def disable_api_cache(response):
+        # Routing errors have no blueprint, so apply this to the API path here.
+        if request.path == "/api" or request.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get("/")
     def index():

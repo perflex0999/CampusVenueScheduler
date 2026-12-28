@@ -38,7 +38,7 @@
 |---|---|---|---|
 | GET | `/api/equipments` | 登录用户 | 物资列表；传 `date`/`start`/`end` 时返回该时段 `available` |
 | POST | `/api/equipments` | manager | 新增物资 |
-| PATCH | `/api/equipments/<equipment_id>` | manager | 编辑物资 |
+| PATCH | `/api/equipments/<equipment_id>` | manager | 编辑物资；总库存低于未结束预约的最大同时占用量时返回 `409` |
 
 ## 预约与审批
 

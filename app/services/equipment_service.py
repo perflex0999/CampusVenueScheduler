@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sqlite3
+from collections import defaultdict
+from collections.abc import Iterable
 from typing import Any
 
 from app.database import transaction
@@ -8,18 +10,33 @@ from app.models import Status, append_audit
 from app.schemas import ApiError, flag, integer, reference_code, text, timestamp
 
 
+def _peak_occupation(intervals: Iterable[tuple[str, str, int]]) -> int:
+    changes: dict[str, int] = defaultdict(int)
+    for start, end, quantity in intervals:
+        changes[start] += quantity
+        changes[end] -= quantity
+    current = peak = 0
+    # Apply all changes at the same instant together: [start, end) intervals
+    # that touch at their endpoints do not occupy equipment simultaneously.
+    for instant in sorted(changes):
+        current += changes[instant]
+        peak = max(peak, current)
+    return peak
+
+
 def available_quantities(db: sqlite3.Connection, day: str, start: str, end: str,
                          exclude: int | None = None) -> dict[int, int]:
     rows = db.execute(
-        """SELECT e.id, sum(re.quantity) AS occupied FROM reservations r
+        """SELECT re.equipment_id, r.start_time, r.end_time, re.quantity FROM reservations r
            JOIN reservation_equipments re ON re.reservation_id = r.id
-           JOIN equipments e ON e.id = re.equipment_id
            WHERE r.status = ? AND r.reserve_date = ? AND r.start_time < ? AND ? < r.end_time
-           AND (? IS NULL OR r.id <> ?)
-           GROUP BY e.id""",
+           AND (? IS NULL OR r.id <> ?)""",
         (Status.APPROVED, day, end, start, exclude, exclude),
     )
-    return {row["id"]: row["occupied"] for row in rows}
+    intervals: dict[int, list[tuple[str, str, int]]] = defaultdict(list)
+    for row in rows:
+        intervals[row["equipment_id"]].append((max(start, row["start_time"]), min(end, row["end_time"]), row["quantity"]))
+    return {equipment_id: _peak_occupation(periods) for equipment_id, periods in intervals.items()}
 
 
 def inventory(db: sqlite3.Connection, *, include_inactive: bool = False,
@@ -69,20 +86,10 @@ def _max_approved_occupation(db: sqlite3.Connection, equipment_id: int) -> int:
              AND r.reserve_date || ' ' || r.end_time || ':00' > ?""",
         (equipment_id, Status.APPROVED, timestamp()),
     )
-    events: list[tuple[str, int]] = []
-    for row in rows:
-        start = f"{row['reserve_date']} {row['start_time']}"
-        end = f"{row['reserve_date']} {row['end_time']}"
-        quantity = row["quantity"]
-        events.extend(((start, quantity), (end, -quantity)))
-
-    current = maximum = 0
-    # At the same timestamp an ending interval is processed before a starting
-    # interval, matching the system's half-open [start, end) rule.
-    for _at, change in sorted(events, key=lambda event: (event[0], event[1] > 0)):
-        current += change
-        maximum = max(maximum, current)
-    return maximum
+    return _peak_occupation(
+        (f"{row['reserve_date']} {row['start_time']}", f"{row['reserve_date']} {row['end_time']}", row["quantity"])
+        for row in rows
+    )
 
 
 def save_equipment(db: sqlite3.Connection, operator: sqlite3.Row, data: dict[str, Any], code: str | None = None) -> None:
