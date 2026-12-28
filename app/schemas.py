@@ -117,4 +117,6 @@ def password_value(data: dict[str, Any], key: str = "password", *, required: boo
         return ""
     if not isinstance(value, str) or not 6 <= len(value) <= 128:
         raise ApiError("新密码长度须为 6 至 128 个字符。", field=key)
+    if not value.strip():
+        raise ApiError("新密码不能只包含空白字符。", field=key)
     return value

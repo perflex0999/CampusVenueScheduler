@@ -43,11 +43,14 @@ def create_app(database=DATABASE):
 
     @app.errorhandler(HTTPException)
     def http_error(error):
-        return {"message": error.description, "field": None}, error.code
+        response = error.get_response()
+        response.set_data(app.json.dumps({"message": error.description, "field": None}))
+        response.mimetype = "application/json"
+        return response
 
     @app.errorhandler(Exception)
     def handle_unexpected(error):
         app.logger.error("未处理的服务器错误: %s", error, exc_info=error)
-        return {"message": "服务器内部错误，请稍后重试。"}, 500
+        return {"message": "服务器内部错误，请稍后重试。", "field": None}, 500
 
     return app

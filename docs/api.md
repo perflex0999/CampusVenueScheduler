@@ -15,7 +15,7 @@
 |---|---|---|---|
 | POST | `/api/auth/login` | 公开 | 登录；参数 `username`、`password` |
 | POST | `/api/auth/logout` | 登录用户 | 登出 |
-| PATCH | `/api/auth/profile` | 登录用户 | 更新 `phone`、`email` |
+| PATCH | `/api/auth/profile` | 登录用户 | 部分更新 `phone`、`email`；省略字段保持原值，空字符串清空 |
 | PATCH | `/api/auth/password` | 登录用户 | 改密；参数 `current`、`password`、`confirm` |
 | PATCH | `/api/admin/users/<username>` | admin | 管理账号；参数 `role`、`enabled`、可选 `password` |
 
@@ -28,7 +28,7 @@
 | GET | `/api/venues/<venue_id>` | 登录用户 | 场地详情 |
 | GET | `/api/venues/<venue_id>/schedule` | 登录用户 | 场地排期；参数 `?date=YYYY-MM-DD` |
 | POST | `/api/venues` | manager | 新增场地 |
-| PATCH | `/api/venues/<venue_id>` | manager | 编辑场地 |
+| PATCH | `/api/venues/<venue_id>` | manager | 编辑场地；若缩容、调整开放时间或设为维护会影响未结束的占用预约，返回 `409` |
 | POST | `/api/venue-locks` | manager | 锁定场地时段；参数 `venue`、`date`、`start`、`end`、`reason` |
 | DELETE | `/api/venue-locks/<lock_id>` | manager | 解除锁定 |
 

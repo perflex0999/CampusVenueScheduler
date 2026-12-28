@@ -87,15 +87,24 @@ def overlapping_lock(db: sqlite3.Connection, venue_id: int, day: str, start: str
 
 def _validate_existing_reservations(
     db: sqlite3.Connection, venue_id: int, capacity: int, open_start: str, open_end: str,
+    *, maintenance: bool,
 ) -> None:
-    """Prevent venue edits from invalidating occupying reservations."""
+    """Prevent venue edits from invalidating reservations that haven't ended."""
+    today, current_time = timestamp()[:16].split(" ")
     rows = db.execute(
-        """SELECT title, expected_attendance, start_time, end_time
+        """SELECT title, expected_attendance, reserve_date, start_time, end_time
            FROM reservations
-           WHERE venue_id = ? AND status IN (?, ?)""",
-        (venue_id, *OCCUPYING),
+           WHERE venue_id = ? AND status IN (?, ?) AND (reserve_date, end_time) > (?, ?)
+           ORDER BY reserve_date, start_time, id""",
+        (venue_id, *OCCUPYING, today, current_time),
     )
     for row in rows:
+        if maintenance:
+            raise ApiError(
+                f"场地仍有未结束的占用预约“{row['title']}”（{row['reserve_date']} "
+                f"{row['start_time']}–{row['end_time']}），请先处理预约再设为维护。",
+                409, field="maintenance",
+            )
         if row["expected_attendance"] is not None and row["expected_attendance"] > capacity:
             raise ApiError(
                 f"场地容量调整后无法容纳已占用预约“{row['title']}”（{row['expected_attendance']} 人）。",
@@ -103,18 +112,19 @@ def _validate_existing_reservations(
             )
         if row["start_time"] < open_start or row["end_time"] > open_end:
             raise ApiError(
-                f"开放时段调整后覆盖已占用预约“{row['title']}”（{row['start_time']}–{row['end_time']}）。",
+                f"调整后的开放时段无法覆盖已占用预约“{row['title']}”（{row['start_time']}–{row['end_time']}）。",
                 409, field="open",
             )
 
 
 def save_venue(db: sqlite3.Connection, operator: sqlite3.Row, data: dict[str, Any], code: str | None = None) -> None:
+    maintenance = flag(data, "maintenance")
     values = (
         text(data, "name", "场地名称", limit=64), text(data, "building", "楼宇", limit=32),
         integer(data.get("capacity"), "场地容量", minimum=1, field="capacity"),
         text(data, "type", "场地类型", limit=32), text(data, "setup", "固定设备", required=False, limit=500),
         time_value(data.get("open"), "open"), time_value(data.get("close"), "close"),
-        "MAINTENANCE" if flag(data, "maintenance") else "AVAILABLE",
+        "MAINTENANCE" if maintenance else "AVAILABLE",
     )
     if values[5] >= values[6]:
         raise ApiError("闭馆时间须晚于开放时间。", field="close")
@@ -130,7 +140,7 @@ def save_venue(db: sqlite3.Connection, operator: sqlite3.Row, data: dict[str, An
             )
         else:
             venue = find_venue(db, code)
-            _validate_existing_reservations(db, venue["id"], values[2], values[5], values[6])
+            _validate_existing_reservations(db, venue["id"], values[2], values[5], values[6], maintenance=maintenance)
             db.execute(
                 """UPDATE venues SET name = ?, building = ?, capacity = ?, venue_type = ?,
                    equipment_desc = ?, open_start = ?, open_end = ?, status = ? WHERE id = ?""",

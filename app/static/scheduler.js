@@ -120,6 +120,7 @@ function showLogin() {
   account = data = schedule = inventory = bookingStock = undefined;
   draft = {};
   if (dialog.open) dialog.close();
+  if (location.hash) window.history.replaceState(window.history.state, "", location.pathname + location.search);
   render();
 }
 
@@ -393,7 +394,7 @@ function bookingValues(form) {
   const equipment = Object.fromEntries(bookingEquipment()
     .map(item => [item.id, Number(values["equipment-" + item.id] || 0)]).filter(([, qty]) => qty !== 0));
   return {
-    title: values.title.trim(), type: values.type, people: Number(values.people), description: values.description.trim(),
+    title: values.title.trim(), type: values.type, people: values.people === "" ? null : Number(values.people), description: values.description.trim(),
     venue: values.venue, date: values.date, start: values.start, end: values.end, equipment,
   };
 }
@@ -427,6 +428,7 @@ function saveBooking(submit) {
   const item = bookingValues(form);
   const error = byId("booking-error");
   if (submit && !form.reportValidity()) return;
+  if (!validTimeRange(form, item.start, item.end, "end")) return;
   mutate(draft.id ? "/reservations/" + draft.id : "/reservations", {
     method: draft.id ? "PATCH" : "POST",
     payload: { ...item, draft: !submit },
@@ -743,13 +745,22 @@ document.addEventListener("change", ({ target }) => {
   }
 });
 
+function validTimeRange(form, start, end, endField, message = "结束时间须晚于开始时间。") {
+  if (end > start) return true;
+  const error = form.querySelector(".error[role=alert]");
+  error.textContent = message;
+  form.elements.namedItem(endField).focus();
+  return false;
+}
+
 document.addEventListener("submit", event => {
   event.preventDefault();
   const form = event.target;
   const values = Object.fromEntries(new FormData(form));
   const error = form.querySelector(".error");
   const id = form.dataset.value;
-  switch (form.id) {
+  // Named controls (such as input[name="id"]) can shadow DOM properties.
+  switch (form.getAttribute("id")) {
     case "booking-form":
       saveBooking(true);
       break;
@@ -760,6 +771,7 @@ document.addEventListener("submit", event => {
       mutate("/auth/login", { payload: values, error, page: "home", message: "已登录。" });
       break;
     case "venue-form":
+      if (!validTimeRange(form, values.open, values.close, "close", "闭馆时间须晚于开放时间。")) break;
       mutate(id ? "/venues/" + encodeURIComponent(id) : "/venues", {
         method: id ? "PATCH" : "POST", error, payload: { ...values, maintenance: values.maintenance === "1" },
       });
@@ -770,9 +782,11 @@ document.addEventListener("submit", event => {
       });
       break;
     case "lock-form":
+      if (!validTimeRange(form, values.start, values.end, "end")) break;
       mutate("/venue-locks", { payload: values, error });
       break;
     case "reschedule-form":
+      if (!validTimeRange(form, values.start, values.end, "end")) break;
       mutate(`/reservations/${id}/schedule`, { method: "PATCH", payload: values, error });
       break;
     case "profile-form":

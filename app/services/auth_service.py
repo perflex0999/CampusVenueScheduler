@@ -97,16 +97,20 @@ def start_session(uid: int, version: str) -> None:
 
 
 def update_profile(db: sqlite3.Connection, user: sqlite3.Row, data: dict[str, Any]) -> None:
-    # PATCH semantics: an omitted field keeps its current value; an explicitly
-    # supplied empty string still clears that optional field.
-    phone = (text(data, "phone", "联系电话", required=False, limit=20)
-             if "phone" in data else user["phone"])
-    email = (text(data, "email", "电子邮箱", required=False, limit=64)
-             if "email" in data else user["email"])
-    if email and (email.count("@") != 1 or any(char.isspace() for char in email) or not all(email.split("@"))):
-        raise ApiError("请填写有效的电子邮箱。", field="email")
-    with transaction(db):
-        db.execute("UPDATE users SET phone = ?, email = ? WHERE id = ?", (phone, email, user["id"]))
+    updates = {}
+    if "phone" in data:
+        updates["phone"] = text(data, "phone", "联系电话", required=False, limit=20)
+    if "email" in data:
+        email = text(data, "email", "电子邮箱", required=False, limit=64)
+        if email:
+            local, _, domain = email.partition("@")
+            if not local or "@" in domain or any(char.isspace() for char in email) or not all(domain.split(".")):
+                raise ApiError("请填写有效的电子邮箱。", field="email")
+        updates["email"] = email
+    if updates:
+        assignments = ", ".join(f"{column} = ?" for column in updates)
+        with transaction(db):
+            db.execute(f"UPDATE users SET {assignments} WHERE id = ?", (*updates.values(), user["id"]))
 
 
 def change_password(db: sqlite3.Connection, user: sqlite3.Row, data: dict[str, Any]) -> None:

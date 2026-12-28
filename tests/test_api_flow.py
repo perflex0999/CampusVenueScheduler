@@ -70,4 +70,4 @@ def test_unexpected_error_returns_json(tmp_path):
 
     response = application.test_client().get("/boom")
     assert response.status_code == 500
-    assert response.get_json()["message"] == "服务器内部错误，请稍后重试。"
+    assert response.get_json() == {"message": "服务器内部错误，请稍后重试。", "field": None}
